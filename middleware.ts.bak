@@ -1,0 +1,2 @@
+// Next.js 16 uses proxy.ts instead of middleware.ts.
+// All middleware logic has been moved to proxy.ts.
