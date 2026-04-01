@@ -1,36 +1,161 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VibeCode Platform
 
-## Getting Started
+AI-powered code generation platform with a Next.js frontend and Cloudflare Worker backend.
 
-First, run the development server:
+## Prerequisites
+
+- Node.js 18+
+- [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) (`npm i -g wrangler`)
+- A [Clerk](https://clerk.com) account (auth)
+- A Cloudflare account with KV and R2 enabled
+
+## Setup
+
+### 1. Install dependencies
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# Frontend
+npm install
+
+# Worker
+cd worker && npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Configure Clerk (Auth)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Create a `.env.local` in the project root:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```env
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+CLERK_SECRET_KEY=sk_test_...
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+```
 
-## Learn More
+Get these from [Clerk Dashboard](https://dashboard.clerk.com) → API Keys.
 
-To learn more about Next.js, take a look at the following resources:
+### 3. Configure Cloudflare Worker
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+#### Create KV namespace and R2 bucket
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+cd worker
 
-## Deploy on Vercel
+# Create KV namespace
+npx wrangler kv namespace create METADATA
+# Copy the returned id into wrangler.jsonc → kv_namespaces[0].id
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+# Create R2 bucket
+npx wrangler r2 bucket create vibecode-files
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+#### Update `worker/wrangler.jsonc`
+
+Replace the placeholder KV namespace ID with the one from the command above:
+
+```jsonc
+{
+  "kv_namespaces": [
+    {
+      "binding": "METADATA",
+      "id": "<your-kv-namespace-id>"
+    }
+  ]
+}
+```
+
+#### Create `worker/.dev.vars`
+
+This file holds secrets for local development and is **git-ignored**:
+
+```env
+# Clerk JWT verification
+CLERK_ISSUER=https://<your-clerk-domain>.clerk.accounts.dev
+CLERK_JWKS_URL=https://<your-clerk-domain>.clerk.accounts.dev/.well-known/jwks.json
+CLERK_WEBHOOK_SECRET=whsec_...
+
+# AI Provider API Keys (add the ones you want to use)
+ANTHROPIC_API_KEY=sk-ant-...
+OPENAI_API_KEY=sk-...
+GOOGLE_AI_API_KEY=AIza...
+DEEPSEEK_API_KEY=sk-...
+
+# OpenRouter (free models available)
+OPENROUTER_API_KEY=sk-or-...
+
+# Ollama (local, no key needed)
+OLLAMA_BASE_URL=http://localhost:11434
+
+# CORS
+FRONTEND_URL=http://localhost:3000
+```
+
+You can get API keys from:
+- **Anthropic**: https://console.anthropic.com/settings/keys
+- **OpenAI**: https://platform.openai.com/api-keys
+- **Google AI**: https://aistudio.google.com/apikey
+- **DeepSeek**: https://platform.deepseek.com/api_keys
+- **OpenRouter**: https://openrouter.ai/keys (has free models)
+
+#### Deploy secrets to production
+
+```bash
+cd worker
+npx wrangler secret put CLERK_ISSUER
+npx wrangler secret put CLERK_JWKS_URL
+npx wrangler secret put CLERK_WEBHOOK_SECRET
+npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put OPENAI_API_KEY
+npx wrangler secret put GOOGLE_AI_API_KEY
+npx wrangler secret put DEEPSEEK_API_KEY
+npx wrangler secret put OPENROUTER_API_KEY
+```
+
+### 4. Ollama (optional, for local models)
+
+```bash
+# Install Ollama
+brew install ollama
+
+# Pull models
+ollama pull llama3.1:8b
+ollama pull qwen2.5-coder:7b
+
+# Start Ollama server
+ollama serve
+```
+
+## Development
+
+```bash
+# Terminal 1 — Frontend
+npm run dev
+
+# Terminal 2 — Worker
+cd worker && npx wrangler dev
+```
+
+Frontend runs at http://localhost:3000, worker at http://localhost:8787.
+
+## Production Deployment
+
+```bash
+# Deploy worker to Cloudflare
+cd worker && npx wrangler deploy
+
+# Deploy frontend to Vercel
+vercel deploy
+```
+
+## Available AI Models
+
+| Model | Provider | Cost |
+|-------|----------|------|
+| Claude Sonnet 4.5 | Anthropic | Paid |
+| Claude 3.5 Sonnet | Anthropic | Paid |
+| GPT-4o / GPT-4o Mini | OpenAI | Paid |
+| Gemini 2.0 Flash / 1.5 Pro | Google | Paid |
+| DeepSeek V3 / R1 | DeepSeek | Paid |
+| Step 3.5 Flash | OpenRouter | Free |
+| Llama 3.1 8B | Ollama (local) | Free |
+| Qwen 2.5 Coder 7B | Ollama (local) | Free |
